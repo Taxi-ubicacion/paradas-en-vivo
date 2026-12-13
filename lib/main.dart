@@ -550,7 +550,6 @@ class _MapaPageState extends State<MapaPage> with WidgetsBindingObserver {
           children: [
             TileLayer(
               urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              tileBuilder: darkModeTileBuilder,
               userAgentPackageName: 'com.paradasenvivo.app',
             ),
             CircleLayer(circles: [
