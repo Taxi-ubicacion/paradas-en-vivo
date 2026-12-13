@@ -549,8 +549,8 @@ class _MapaPageState extends State<MapaPage> with WidgetsBindingObserver {
           options: const MapOptions(initialCenter: LatLng(41.3905, 2.1650), initialZoom: 13.5),
           children: [
             TileLayer(
-              urlTemplate: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-              subdomains: const ['a', 'b', 'c', 'd'],
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              tileBuilder: darkModeTileBuilder,
               userAgentPackageName: 'com.paradasenvivo.app',
             ),
             CircleLayer(circles: [
