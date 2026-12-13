@@ -1,0 +1,43 @@
+name: Compilar APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+      - name: Generar proyecto Android
+        run: |
+          flutter create --org com.paradasenvivo --project-name paradas_en_vivo --platforms=android .
+          rm -f test/widget_test.dart
+          bash tool/patch_android.sh
+      - name: Paradas oficiales de Barcelona
+        run: python3 tool/paradas_bcn.py
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Compilar
+        run: flutter build apk --release --dart-define=FIREBASE_URL=${{ vars.FIREBASE_URL }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paradas-en-vivo-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Publicar descarga
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk paradas-en-vivo.apk
+          gh release delete ultima --yes --cleanup-tag || true
+          gh release create ultima paradas-en-vivo.apk --title "Paradas en vivo (ultima version)" --notes "Descarga paradas-en-vivo.apk en el movil Android e instalala."
