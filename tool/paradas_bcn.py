@@ -64,7 +64,8 @@ def main():
             continue
         seen.add(pid)
         nombre = (r.get(c_name) or "").strip() if c_name else ""
-        nombre = re.sub(r"^(parada( de)? taxis?|taxi)\s*[-:·]?\s*", "", nombre, flags=re.I).strip()
+        nombre = re.sub(r"^(parada( de)? taxis?|taxi)\s*[-:·]?\s*", "", nombre, flags=re.I)
+        nombre = re.sub(r"^[*\s]+", "", nombre).strip()
         if not nombre and c_road:
             nombre = f"{(r.get(c_road) or '').strip()} {(r.get(c_num) or '').strip()}".strip()
         out.append({"id": pid[:40], "n": nombre or "Parada de taxi", "lat": round(lat, 6), "lon": round(lon, 6)})
