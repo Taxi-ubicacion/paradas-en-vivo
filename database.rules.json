@@ -1,0 +1,40 @@
+{
+  "rules": {
+    "g": {
+      "$codigo": {
+        ".read": "$codigo.length >= 6",
+        "paradas": {
+          "$parada": {
+            ".write": "$codigo.length >= 6",
+            ".validate": "newData.hasChildren(['n', 'who', 'at']) && newData.child('n').isNumber() && newData.child('n').val() >= 0 && newData.child('n').val() <= 10 && newData.child('who').isString() && newData.child('who').val().length <= 24 && newData.child('at').val() == now"
+          }
+        }
+      }
+    },
+    "s": {
+      ".read": true,
+      "u": {
+        "$id": {
+          ".write": "!data.exists()",
+          ".validate": "newData.hasChildren(['alta']) && newData.child('alta').val() == now && $id.length <= 40"
+        }
+      },
+      "d": {
+        "$dia": {
+          "$id": {
+            ".write": "$dia.length == 10 && $id.length <= 40",
+            ".validate": "newData.val() == true"
+          }
+        }
+      },
+      "r": {
+        "$dia": {
+          "$id": {
+            ".write": "$dia.length == 10 && $id.length <= 40",
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500"
+          }
+        }
+      }
+    }
+  }
+}
