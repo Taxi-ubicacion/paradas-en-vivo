@@ -13,6 +13,15 @@ PERMS='    <uses-permission android:name="android.permission.INTERNET"/>\
     <uses-permission android:name="android.permission.WAKE_LOCK"/>'
 grep -q ACCESS_FINE_LOCATION "$M" || sed -i "s#^\(\s*\)<application#$PERMS\n\1<application#" "$M"
 sed -i 's#android:label="[^"]*"#android:label="Paradas en vivo"#' "$M"
+# Para abrir teléfono, WhatsApp, mapas y webs desde la ficha de cada sitio
+Q='<intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent><intent><action android:name="android.intent.action.DIAL"/><data android:scheme="tel"/></intent>'
+if ! grep -q 'android:scheme="tel"' "$M"; then
+  if grep -q '<queries>' "$M"; then
+    sed -i "0,/<queries>/s##<queries>$Q#" "$M"
+  else
+    sed -i "s#^\(\s*\)<application#\1<queries>$Q</queries>\n\1<application#" "$M"
+  fi
+fi
 
 if [ -f android/app/build.gradle ]; then
   G=android/app/build.gradle
