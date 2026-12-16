@@ -29,3 +29,5 @@ flutter:
     - assets/paradas.json
     - assets/sitios.json
     - assets/licencias.json
+    - assets/cruceros.json
+    - assets/eventos.json
