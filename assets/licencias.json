@@ -1,0 +1,5 @@
+[
+  {"id": "ej1", "ejemplo": true, "dia": "Jueves", "paridad": "Par", "pmr": false, "coche": true, "modelo": "Toyota Corolla Sedan", "anio": 2021, "km": 280000, "precio": 160000, "nombre": "Jordi", "tel": "", "notas": "Coche con todas las revisiones al día.", "fecha": "2026-12-14T10:00:00"},
+  {"id": "ej2", "ejemplo": true, "dia": "Miércoles", "paridad": "Impar", "pmr": false, "coche": false, "modelo": "", "anio": 0, "km": 0, "precio": 153000, "nombre": "Marta", "tel": "", "notas": "Disponible en febrero por jubilación.", "fecha": "2026-12-11T10:00:00"},
+  {"id": "ej3", "ejemplo": true, "dia": "Jueves", "paridad": "Impar", "pmr": true, "coche": true, "modelo": "VW Caddy automático", "anio": 2024, "km": 220000, "precio": 176000, "nombre": "Toni", "tel": "", "notas": "", "fecha": "2026-12-09T10:00:00"}
+]

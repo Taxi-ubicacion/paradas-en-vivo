@@ -1,0 +1,427 @@
+{
+  "categorias": [
+    {
+      "id": "mecanica",
+      "nombre": "Mecánica y taller",
+      "icono": "build",
+      "color": "0xFF4F8CFF"
+    },
+    {
+      "id": "interior",
+      "nombre": "Interior y limpieza",
+      "icono": "cleaning",
+      "color": "0xFF2EC4A6"
+    },
+    {
+      "id": "equipamiento",
+      "nombre": "Equipamiento del taxi",
+      "icono": "taxi",
+      "color": "0xFFFFCF1A"
+    },
+    {
+      "id": "energia",
+      "nombre": "Energía",
+      "icono": "fuel",
+      "color": "0xFFFF8A3D"
+    },
+    {
+      "id": "gestiones",
+      "nombre": "Gestiones y seguros",
+      "icono": "docs",
+      "color": "0xFFB38CFF"
+    },
+    {
+      "id": "descanso",
+      "nombre": "Descanso",
+      "icono": "coffee",
+      "color": "0xFFFF6B8A"
+    }
+  ],
+  "sitios": [
+    {
+      "id": "ernesto",
+      "nombre": "Talleres Ernesto",
+      "cats": [
+        "mecanica"
+      ],
+      "sub": "Taller mecánico",
+      "desc": "Mantenimiento para taxis: preventivo, averías, frenos, neumáticos, aire acondicionado y revisión pre-ITV, para que el taxi esté parado el menor tiempo posible.",
+      "dir": "C/ Santander 71-73, Nave 21, 08020 Barcelona",
+      "zona": "Bon Pastor",
+      "tel": "931380231",
+      "whatsapp": "690354589",
+      "web": "https://talleresernesto.com/mantenimiento-taxis-barcelona/",
+      "horario": "L-J 6:00-13:30 y 16:00-18:30 · V 6:00-13:30",
+      "taxi": true
+    },
+    {
+      "id": "hitcon",
+      "nombre": "Hitcon Automóvil Center",
+      "cats": [
+        "mecanica"
+      ],
+      "sub": "Taller mecánico",
+      "desc": "Mecánica general, neumáticos, cambio de aceite y filtros, frenos, distribución, embrague y aire acondicionado. Tienda de recambios en cada taller. Talleres también en L'Hospitalet (C/ Cobalto 86), Badalona (C/ Indústria 535) y Barcelona (C/ Concepción Arenal 140).",
+      "dir": "Av. Bac de Roda 85-87, Barcelona",
+      "zona": "Sant Martí",
+      "tel": "933074727",
+      "whatsapp": "",
+      "web": "https://hitcon.es/es/taller-mecanico-barcelona/",
+      "horario": "L-V 9:00-13:30 y 15:30-19:00 · S 9:00-13:00",
+      "taxi": false
+    },
+    {
+      "id": "llivia",
+      "nombre": "Talleres Llivia",
+      "cats": [
+        "mecanica"
+      ],
+      "sub": "Chapa y pintura",
+      "desc": "Chapa y pintura, pulido, reparación de tapicería y limpieza interior. Gestión de siniestros con el seguro y coche de cortesía mientras dura la reparación.",
+      "dir": "C/ Agregació 22-26",
+      "zona": "",
+      "tel": "934351362",
+      "whatsapp": "675830275",
+      "web": "https://taller-chapa-y-pintura-w1y2kqq.gamma.site/",
+      "horario": "L-J 8:00-13:30 y 16:00-19:00 · V 8:00-13:30 y 14:30-17:30",
+      "taxi": false
+    },
+    {
+      "id": "soler",
+      "nombre": "Radiadores Soler",
+      "cats": [
+        "mecanica"
+      ],
+      "sub": "Radiadores",
+      "desc": "Reparación y limpieza de radiadores, condensadores e intercoolers, aire acondicionado, manguitos, catalizadores y filtros de partículas.",
+      "dir": "Ctra. Terrassa 12-14, 08201 Sabadell",
+      "zona": "Sabadell",
+      "tel": "937253369",
+      "whatsapp": "695402310",
+      "web": "https://radiadorssoler.com/taller-de-coches-sabadell/",
+      "horario": "",
+      "taxi": false
+    },
+    {
+      "id": "cartella",
+      "nombre": "Baterías Cartellà",
+      "cats": [
+        "mecanica"
+      ],
+      "sub": "Baterías y electricidad",
+      "desc": "Baterías y reparación de sistemas eléctricos del automóvil.",
+      "dir": "C/ Costa i Cuxart 1, 08031 Barcelona",
+      "zona": "Nou Barris",
+      "tel": "",
+      "whatsapp": "",
+      "web": "",
+      "horario": "",
+      "taxi": false
+    },
+    {
+      "id": "funditex",
+      "nombre": "Funditex Tapicería",
+      "cats": [
+        "interior",
+        "equipamiento"
+      ],
+      "sub": "Tapicería y mamparas",
+      "desc": "Tapicería y restauración de coches, fundas a medida, fundas de asiento y mamparas de protección para taxi. También limpieza completa del coche.",
+      "dir": "C/ Aragó 463, Local 2, 08013 Barcelona",
+      "zona": "Eixample",
+      "tel": "930102201",
+      "whatsapp": "692305914",
+      "web": "https://funditex.es/",
+      "horario": "",
+      "taxi": true
+    },
+    {
+      "id": "melvi",
+      "nombre": "Tapicería Melvi",
+      "cats": [
+        "interior"
+      ],
+      "sub": "Tapicería",
+      "desc": "Tapicería de coche, además de chapa y pintura, limpieza, mecánica e instalación de GPS, sensores y cámaras.",
+      "dir": "C/ Santander 71-73, Nave 17, 08020 Barcelona",
+      "zona": "Bon Pastor",
+      "tel": "933131525",
+      "whatsapp": "",
+      "web": "https://tapiceriamelvi.com/",
+      "horario": "",
+      "taxi": false
+    },
+    {
+      "id": "tapicars",
+      "nombre": "Tapicars",
+      "cats": [
+        "interior"
+      ],
+      "sub": "Tapicería y alfombrillas a medida",
+      "desc": "Tapicería de asientos, techos y volantes, fundas de asiento a medida y alfombrillas.",
+      "dir": "C/ Pi i Margall 17, 08902 L'Hospitalet de Llobregat",
+      "zona": "L'Hospitalet",
+      "tel": "629746845",
+      "whatsapp": "",
+      "web": "https://tapicars.com/",
+      "horario": "L-V 9:00-14:00 y 15:00-19:00",
+      "taxi": false
+    },
+    {
+      "id": "netcar",
+      "nombre": "Net Car Entença",
+      "cats": [
+        "interior"
+      ],
+      "sub": "Limpieza integral",
+      "desc": "Limpieza completa del taxi por dentro y por fuera, con desinfección. Paquete pensado para la revisión metropolitana. Presupuesto a medida.",
+      "dir": "",
+      "zona": "",
+      "tel": "",
+      "whatsapp": "",
+      "web": "https://www.autorentatbarcelonanetcar.com/lavado-completo-taxis-barcelona-revision-metropolitana",
+      "horario": "",
+      "taxi": true
+    },
+    {
+      "id": "entenza",
+      "nombre": "Autolavado Entenza",
+      "cats": [
+        "interior"
+      ],
+      "sub": "Lavado y limpieza",
+      "desc": "Lavado de coches con tarifas especiales y bonos de lavados para taxistas.",
+      "dir": "C/ Entença 166, 08029 Barcelona",
+      "zona": "Eixample",
+      "tel": "933223772",
+      "whatsapp": "",
+      "web": "https://autolavadoentenza.com/taxis",
+      "horario": "L-S 9:00-20:00 · Domingos y festivos 9:00-15:00",
+      "taxi": true
+    },
+    {
+      "id": "iet",
+      "nombre": "IET Taxímetros Barcelona",
+      "cats": [
+        "equipamiento"
+      ],
+      "sub": "Taxímetros y módulos",
+      "desc": "Instalación, reparación y cambio de tarifas de taxímetros, módulos luminosos y revisiones previas a la ITV. Reparaciones sin cita.",
+      "dir": "C/ Ciutat d'Asunción 26, Nave G, 08030 Barcelona",
+      "zona": "Sant Andreu",
+      "tel": "930255644",
+      "whatsapp": "",
+      "web": "https://taximetros.barcelona/",
+      "horario": "L-V 8:00-14:00 y 15:00-18:00 (del 3 de agosto al 10 de septiembre, solo 8:00-14:00)",
+      "taxi": true
+    },
+    {
+      "id": "taxitronic",
+      "nombre": "Taxitronic",
+      "cats": [
+        "equipamiento"
+      ],
+      "sub": "Taxímetros y módulos",
+      "desc": "Fabricante de taxímetros (TX80 Urba, TX80 SkyGlass II), impresoras, módulos luminosos y la app Smart TD para el taxista.",
+      "dir": "",
+      "zona": "",
+      "tel": "",
+      "whatsapp": "",
+      "web": "https://www.taxitronic.com/taximetros/",
+      "horario": "",
+      "taxi": true
+    },
+    {
+      "id": "ecomoving",
+      "nombre": "Eco Moving",
+      "cats": [
+        "mecanica"
+      ],
+      "sub": "Taller de GLP",
+      "desc": "Expertos en GLP: conversión a GLP de gasolina, híbridos y diésel, y reparación de sistemas de GLP. También averías eléctricas, baterías, frenos, suspensión, diagnosis y pre-ITV. Cita online en su web.",
+      "dir": "C/ Maresme 242, 08020 Barcelona",
+      "zona": "Sant Martí",
+      "tel": "635417838",
+      "whatsapp": "",
+      "web": "https://www.ecomoving.es/",
+      "horario": "L-V 9:00-13:00 y 15:00-19:00",
+      "taxi": false
+    },
+    {
+      "id": "garrofers",
+      "nombre": "Auto Garrofers",
+      "cats": [
+        "mecanica"
+      ],
+      "sub": "Taller de GLP",
+      "desc": "Taller especializado en GLP. También mecánica general, diagnosis, aire acondicionado, baterías, frenos, neumáticos, transmisión y pre-ITV.",
+      "dir": "Pg. de Guayaquil 19, 08030 Barcelona",
+      "zona": "Sant Andreu",
+      "tel": "933538721",
+      "whatsapp": "",
+      "web": "http://autogarrofers.es/",
+      "horario": "L-J 7:30-18:00 · V 7:30-13:30",
+      "taxi": false
+    },
+    {
+      "id": "gaes",
+      "nombre": "Talleres GA-ES",
+      "cats": [
+        "mecanica"
+      ],
+      "sub": "Taller mecánico",
+      "desc": "Mecánica multimarca desde 1961. Si buscas trabajos de GLP o GNC, confirma antes por teléfono qué hacen.",
+      "dir": "C/ Taxdirt 61, 08025 Barcelona",
+      "zona": "Horta-Guinardó",
+      "tel": "",
+      "whatsapp": "",
+      "web": "https://talleresgaes.com/",
+      "horario": "L-V 8:30-14:00 y 16:00-19:30",
+      "taxi": false
+    },
+    {
+      "id": "morenobertran",
+      "nombre": "Hnos. Moreno Bertrán",
+      "cats": [
+        "mecanica"
+      ],
+      "sub": "Taller de GLP",
+      "desc": "Taller homologado para pasar el coche a GLP (Autogas), gasolina y dual diésel: instalación, homologación en ITV, mantenimiento y pruebas de estanqueidad. Financiación de la conversión con condiciones.",
+      "dir": "Ctra. de Sant Boi 33-35, 08940 Cornellà de Llobregat",
+      "zona": "Cornellà",
+      "tel": "933770814",
+      "whatsapp": "",
+      "web": "https://tallermorenobertran.es/",
+      "horario": "",
+      "taxi": false
+    },
+    {
+      "id": "rt033seguro",
+      "nombre": "Radio Taxi 033 · Seguro para taxi",
+      "cats": [
+        "gestiones"
+      ],
+      "sub": "Seguros",
+      "desc": "Seguro específico para taxi en tres niveles: F1 (responsabilidad civil obligatoria y accidentes del conductor), F2 (añade robo, incendio y lunas) y F3 (todo riesgo y siniestro total). Para conductores de 25 años o más con 5 años de carnet B. Asistencia 24 h.",
+      "dir": "C/ Caracas 13-15, 08030 Barcelona",
+      "zona": "Sant Andreu",
+      "tel": "672689364",
+      "whatsapp": "672689364",
+      "web": "https://radiotaxi033.com/seguro-para-taxi/",
+      "horario": "",
+      "taxi": true
+    },
+    {
+      "id": "galilea",
+      "nombre": "Grupo Galilea",
+      "cats": [
+        "gestiones"
+      ],
+      "sub": "Seguros",
+      "desc": "Seguro de taxi con responsabilidad civil obligatoria y voluntaria, daños propios e incendio, robo, lunas, accidentes de pasajeros, asistencia en viaje y retirada de carnet. Bonificaciones para buenos conductores.",
+      "dir": "Gran Via Carles III 62-64, 08028 Barcelona",
+      "zona": "Les Corts",
+      "tel": "934145151",
+      "whatsapp": "",
+      "web": "https://www.grupogalilea.com/seguro/seguro-taxi/",
+      "horario": "",
+      "taxi": true
+    },
+    {
+      "id": "dsbroker",
+      "nombre": "DS Broker de Seguros",
+      "cats": [
+        "gestiones"
+      ],
+      "sub": "Seguros",
+      "desc": "Corredor que compara pólizas de varias aseguradoras especializadas en taxi: responsabilidad civil, pasajeros, asistencia 24 h y defensa jurídica, con opción de vehículo de sustitución y pérdida de ingresos. Presupuesto online gratis.",
+      "dir": "",
+      "zona": "Atención online",
+      "tel": "967500363",
+      "whatsapp": "608385238",
+      "web": "https://dsbroker.es/seguro-de-taxi/",
+      "horario": "",
+      "taxi": true
+    },
+    {
+      "id": "dontaxi",
+      "nombre": "DonTaxi",
+      "cats": [
+        "gestiones"
+      ],
+      "sub": "Seguros",
+      "desc": "Correduría especializada en seguros para taxi en toda España: responsabilidad civil, todo riesgo, asistencia en carretera, defensa jurídica y accidentes del conductor. Oficina en Valencia, atención a distancia.",
+      "dir": "",
+      "zona": "Atención online",
+      "tel": "646960386",
+      "whatsapp": "",
+      "web": "https://dontaxi.es/geografico/ciudad/barcelona/",
+      "horario": "L-V 9:00-18:00",
+      "taxi": true
+    },
+    {
+      "id": "solano",
+      "nombre": "Asesoría Solano",
+      "cats": [
+        "gestiones"
+      ],
+      "sub": "Gestorías y asesorías",
+      "desc": "Gestoría en Barcelona.",
+      "dir": "C/ Sardenya 311, 08025 Barcelona",
+      "zona": "Eixample",
+      "tel": "934590000",
+      "whatsapp": "",
+      "web": "http://www.asesoriasolano.es/",
+      "horario": "",
+      "taxi": false
+    },
+    {
+      "id": "incrementa",
+      "nombre": "Incrementa Taxi",
+      "cats": [
+        "gestiones"
+      ],
+      "sub": "Gestorías y asesorías",
+      "desc": "Asesoría fiscal para taxistas.",
+      "dir": "Pl. de Lesseps 33, 08023 Barcelona",
+      "zona": "Sarrià-Sant Gervasi",
+      "tel": "934870071",
+      "whatsapp": "",
+      "web": "http://incrementataxi.com/contacto/",
+      "horario": "",
+      "taxi": true
+    },
+    {
+      "id": "stac",
+      "nombre": "STAC · Sindicat del Taxi de Catalunya",
+      "cats": [
+        "gestiones"
+      ],
+      "sub": "Sindicatos y asociaciones",
+      "desc": "Sindicato del taxi. Ofrece cartera de licencias, gestoría, seguros, formación, documentación legal y normativa, consultas («Pregunta a l'STAC») y la revista y el programa de radio Taxi Libre.",
+      "dir": "",
+      "zona": "Barcelona",
+      "tel": "933002314",
+      "whatsapp": "",
+      "web": "https://stac.cat/",
+      "horario": "",
+      "taxi": true
+    },
+    {
+      "id": "garciabcn",
+      "nombre": "Asesoría García BCN",
+      "cats": [
+        "gestiones"
+      ],
+      "sub": "Gestorías y asesorías",
+      "desc": "Gestión de taxi en Barcelona, impuestos, contabilidad, gestión laboral, presentación electrónica y ayuda con exenciones.",
+      "dir": "C/ Andrade 224, Entlo. 2ª, 08020 Barcelona",
+      "zona": "Sant Martí",
+      "tel": "933390416",
+      "whatsapp": "",
+      "web": "http://asesoriagarciabcn.com/",
+      "horario": "",
+      "taxi": true
+    }
+  ]
+}
