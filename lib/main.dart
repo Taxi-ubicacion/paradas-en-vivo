@@ -251,6 +251,8 @@ Future<void> main() async {
   await iniciarNotificaciones();
   await cargarParadas();
   await cargarSitios();
+  await cargarCruceros();
+  await cargarEventos();
   await cargarLicencias(prefs0: await SharedPreferences.getInstance());
   final prefs = await SharedPreferences.getInstance();
   stats = Estadisticas(prefs);
@@ -404,7 +406,8 @@ class _EntradaPageState extends State<EntradaPage> {
 class MapaPage extends StatefulWidget {
   final String nombre, codigo;
   final VoidCallback salir;
-  const MapaPage({super.key, required this.nombre, required this.codigo, required this.salir});
+  final VoidCallback? verHoy;
+  const MapaPage({super.key, required this.nombre, required this.codigo, required this.salir, this.verHoy});
   @override
   State<MapaPage> createState() => _MapaPageState();
 }
@@ -640,7 +643,8 @@ class _MapaPageState extends State<MapaPage> with WidgetsBindingObserver {
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(children: [
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
               _BotonNegro(
                 tooltip: 'Menú',
                 icon: Icons.menu,
@@ -661,6 +665,11 @@ class _MapaPageState extends State<MapaPage> with WidgetsBindingObserver {
                   ]),
                 ),
               ),
+            ]),
+            if (totalDelDia(DateTime.now()) > 0) ...[
+              const SizedBox(height: 10),
+              _FranjaHoy(onTap: widget.verHoy),
+            ],
             ]),
           ),
         ),
@@ -1031,7 +1040,8 @@ class _InicioState extends State<Inicio> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(index: tab, children: [
-        MapaPage(nombre: widget.nombre, codigo: widget.codigo, salir: widget.salir),
+        MapaPage(nombre: widget.nombre, codigo: widget.codigo, salir: widget.salir, verHoy: () => setState(() => tab = 1)),
+        const HoyPage(),
         const SitiosPage(),
         const LicenciasPage(),
       ]),
@@ -1042,9 +1052,379 @@ class _InicioState extends State<Inicio> {
         onDestinationSelected: (i) => setState(() => tab = i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.place_outlined), selectedIcon: Icon(Icons.place, color: amarillo), label: 'Paradas'),
+          NavigationDestination(icon: Icon(Icons.directions_boat_outlined), selectedIcon: Icon(Icons.directions_boat, color: amarillo), label: 'Hoy'),
           NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront, color: amarillo), label: 'Sitios'),
           NavigationDestination(icon: Icon(Icons.vpn_key_outlined), selectedIcon: Icon(Icons.vpn_key, color: amarillo), label: 'Licencias'),
         ],
+      ),
+    );
+  }
+}
+
+// ───────────────────────── Hoy: cruceros, ferias, conciertos y deporte ─────────────────────────
+// assets/cruceros.json: PDF mensuales de "Previsión de cruceros" del Port de Barcelona.
+// assets/eventos.json: ferias, congresos, conciertos y fútbol (webs oficiales y de entradas).
+
+class Crucero {
+  final String buque, terminal, muelle;
+  final int eslora;
+  final DateTime entrada, salida;
+  Crucero(this.buque, this.eslora, this.entrada, this.salida, this.terminal, this.muelle);
+
+  String get tamano => eslora >= 290 ? 'Grande' : (eslora >= 200 ? 'Mediano' : (eslora > 0 ? 'Pequeño' : ''));
+  String get lugar {
+    final m = muelle == 'ADOSSAT' ? 'Moll Adossat' : (muelle == 'BARCELONA' ? 'Moll de Barcelona' : muelle);
+    return 'Terminal $terminal · $m';
+  }
+}
+
+List<Crucero> cruceros = [];
+
+Future<void> cargarCruceros() async {
+  try {
+    final j = jsonDecode(await rootBundle.loadString('assets/cruceros.json')) as List;
+    cruceros = [
+      for (final c in j)
+        Crucero(c['b'], (c['l'] as num).toInt(), DateTime.parse(c['i']), DateTime.parse(c['s']), c['t'], c['m'])
+    ];
+  } catch (_) {
+    cruceros = [];
+  }
+}
+
+DateTime _soloDia(DateTime d) => DateTime(d.year, d.month, d.day);
+
+/// Cruceros que están en el puerto algún momento de ese día.
+List<Crucero> crucerosDelDia(DateTime dia) {
+  final d = _soloDia(dia);
+  final l = cruceros.where((c) => !_soloDia(c.entrada).isAfter(d) && !_soloDia(c.salida).isBefore(d)).toList();
+  l.sort((a, b) {
+    final ha = _soloDia(a.entrada) == d ? a.entrada : d;
+    final hb = _soloDia(b.entrada) == d ? b.entrada : d;
+    return ha.compareTo(hb);
+  });
+  return l;
+}
+
+DateTime? get ultimoDiaCruceros =>
+    cruceros.isEmpty ? null : cruceros.map((c) => c.salida).reduce((a, b) => a.isAfter(b) ? a : b);
+
+class Evento {
+  final String tipo, nombre, lugar;
+  final DateTime desde, hasta;
+  final String? hora;
+  Evento(this.tipo, this.nombre, this.lugar, this.desde, this.hasta, this.hora);
+  String get corto {
+    final i = nombre.indexOf(' (');
+    return i > 0 ? nombre.substring(0, i) : nombre;
+  }
+}
+
+List<Evento> eventos = [];
+
+Future<void> cargarEventos() async {
+  try {
+    final j = jsonDecode(await rootBundle.loadString('assets/eventos.json')) as List;
+    eventos = [
+      for (final e in j)
+        Evento(e['t'], e['n'], e['l'], DateTime.parse(e['d']), DateTime.parse(e['f'] ?? e['d']), e['h'])
+    ];
+  } catch (_) {
+    eventos = [];
+  }
+}
+
+List<Evento> eventosDelDia(DateTime dia, String tipo) {
+  final d = _soloDia(dia);
+  final l = eventos.where((e) => e.tipo == tipo && !e.desde.isAfter(d) && !e.hasta.isBefore(d)).toList();
+  l.sort((a, b) => (a.hora ?? '99').compareTo(b.hora ?? '99'));
+  return l;
+}
+
+int totalDelDia(DateTime dia) =>
+    crucerosDelDia(dia).length + eventos.where((e) => !e.desde.isAfter(_soloDia(dia)) && !e.hasta.isBefore(_soloDia(dia))).length;
+
+String _hora(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+const _diasCortos = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
+const _diasLargos = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+const _meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+class _FranjaHoy extends StatelessWidget {
+  final VoidCallback? onTap;
+  const _FranjaHoy({this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final ahora = DateTime.now();
+    final n = crucerosDelDia(ahora).length;
+    final partes = <String>[
+      if (n > 0) n == 1 ? '1 crucero' : '$n cruceros',
+      for (final t in ['feria', 'deporte', 'concierto'])
+        for (final e in eventosDelDia(ahora, t)) e.hora != null ? '${e.corto} ${e.hora}' : e.corto,
+    ];
+    return Material(
+      color: amarillo,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(children: [
+            const Icon(Icons.directions_boat, color: Colors.black, size: 26),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text.rich(
+                TextSpan(children: [
+                  const TextSpan(text: 'Hoy', style: TextStyle(fontWeight: FontWeight.w800)),
+                  TextSpan(text: ' · ${partes.join(' · ')}'),
+                ]),
+                style: const TextStyle(color: Colors.black, fontSize: 16),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.black),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class HoyPage extends StatefulWidget {
+  const HoyPage({super.key});
+  @override
+  State<HoyPage> createState() => _HoyPageState();
+}
+
+class _HoyPageState extends State<HoyPage> {
+  int elegido = 0; // 0 = hoy
+
+  @override
+  Widget build(BuildContext context) {
+    final hoy = _soloDia(DateTime.now());
+    final dias = [for (var i = 0; i < 7; i++) DateTime(hoy.year, hoy.month, hoy.day + i)];
+    final dia = dias[elegido];
+    final lista = crucerosDelDia(dia);
+    final ultimo = ultimoDiaCruceros;
+    final sinDatos = ultimo == null || dia.isAfter(_soloDia(ultimo));
+    final titulo = elegido == 0
+        ? 'Hoy, ${dia.day} de ${_meses[dia.month - 1]}'
+        : (elegido == 1 ? 'Mañana, ${dia.day} de ${_meses[dia.month - 1]}' : '${_diasLargos[dia.weekday - 1][0].toUpperCase()}${_diasLargos[dia.weekday - 1].substring(1)}, ${dia.day} de ${_meses[dia.month - 1]}');
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF16181D),
+      body: SafeArea(
+        child: ListView(padding: const EdgeInsets.fromLTRB(18, 20, 18, 24), children: [
+          const Text('Hoy en Barcelona', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, height: 1.1)),
+          const SizedBox(height: 4),
+          const Text('Cruceros, ferias, conciertos y fútbol', style: TextStyle(fontSize: 15, color: textoSuave)),
+          const SizedBox(height: 16),
+          Row(children: [
+            for (var i = 0; i < 7; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(child: _DiaBoton(dia: dias[i], elegido: i == elegido, onTap: () => setState(() => elegido = i))),
+            ],
+          ]),
+          const SizedBox(height: 20),
+          Text(titulo, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 14),
+          _Seccion(Icons.directions_boat, 'Cruceros',
+              sinDatos ? 'sin datos' : (lista.isEmpty ? 'ninguno' : '${lista.length}')),
+          if (sinDatos)
+            const _Aviso('Aún no tenemos la previsión de cruceros de este día. Se añade cada mes con la información del Port de Barcelona.')
+          else if (lista.isEmpty)
+            const _Aviso('Este día no hay cruceros previstos en el puerto.')
+          else
+            for (final c in lista) _FilaCrucero(c, dia),
+          for (final s in const [
+            ('feria', Icons.storefront, 'Ferias y congresos'),
+            ('deporte', Icons.sports_soccer, 'Fútbol'),
+            ('concierto', Icons.music_note, 'Conciertos'),
+          ])
+            if (eventosDelDia(dia, s.$1).isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _Seccion(s.$2, s.$3, '${eventosDelDia(dia, s.$1).length}'),
+              for (final e in eventosDelDia(dia, s.$1)) _FilaEvento(e, dia),
+            ],
+          const SizedBox(height: 16),
+          Text(
+            'Cruceros: previsión del Port de Barcelona'
+            '${ultimo != null ? ' (hasta el ${ultimo.day}/${ultimo.month}/${ultimo.year})' : ''}. '
+            'Ferias, conciertos y fútbol: webs oficiales y de venta de entradas. Fechas y horas pueden cambiar.',
+            style: const TextStyle(color: textoSuave, fontSize: 13),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _DiaBoton extends StatelessWidget {
+  final DateTime dia;
+  final bool elegido;
+  final VoidCallback onTap;
+  const _DiaBoton({required this.dia, required this.elegido, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final n = totalDelDia(dia);
+    final fg = elegido ? Colors.black : Colors.white;
+    return Material(
+      color: elegido ? amarillo : panel,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: SizedBox(
+          height: 74,
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text(_diasCortos[dia.weekday - 1], style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: elegido ? Colors.black87 : textoSuave)),
+            const SizedBox(height: 2),
+            Text('${dia.day}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: fg)),
+            const SizedBox(height: 4),
+            Text(n > 0 ? '$n' : '·', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: elegido ? Colors.black : (n > 0 ? amarillo : gris))),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _Aviso extends StatelessWidget {
+  final String texto;
+  const _Aviso(this.texto);
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14)),
+        child: Text(texto, textAlign: TextAlign.center, style: const TextStyle(color: textoSuave, fontSize: 15)),
+      );
+}
+
+class _FilaCrucero extends StatelessWidget {
+  final Crucero c;
+  final DateTime dia;
+  const _FilaCrucero(this.c, this.dia);
+  @override
+  Widget build(BuildContext context) {
+    final llegaHoy = _soloDia(c.entrada) == dia;
+    final saleHoy = _soloDia(c.salida) == dia;
+    final sale = saleHoy
+        ? 'Sale a las ${_hora(c.salida)}'
+        : 'Sale el ${_diasLargos[c.salida.weekday - 1]} ${c.salida.day} a las ${_hora(c.salida)}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: panel,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => abrir(context,
+              Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent('Terminal ${c.terminal} cruceros Port de Barcelona')}')),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                width: 64,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(llegaHoy ? _hora(c.entrada) : 'En', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: amarillo)),
+                  Text(llegaHoy ? 'llega' : 'puerto', style: const TextStyle(fontSize: 12, color: textoSuave)),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Flexible(child: Text(c.buque, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis)),
+                    if (c.tamano.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: c.tamano == 'Grande' ? amarillo : const Color(0xFF343843),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(c.tamano,
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.tamano == 'Grande' ? Colors.black : Colors.white)),
+                      ),
+                    ],
+                  ]),
+                  const SizedBox(height: 3),
+                  Text(c.lugar, style: const TextStyle(fontSize: 14, color: textoSuave)),
+                  const SizedBox(height: 2),
+                  Text(sale, style: const TextStyle(fontSize: 14, color: textoSuave)),
+                ]),
+              ),
+              const Icon(Icons.chevron_right, color: textoSuave),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Seccion extends StatelessWidget {
+  final IconData icono;
+  final String titulo, cuenta;
+  const _Seccion(this.icono, this.titulo, this.cuenta);
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(children: [
+          Icon(icono, color: amarillo, size: 22),
+          const SizedBox(width: 10),
+          Expanded(child: Text(titulo, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+          Text(cuenta, style: const TextStyle(color: textoSuave, fontSize: 14)),
+        ]),
+      );
+}
+
+class _FilaEvento extends StatelessWidget {
+  final Evento e;
+  final DateTime dia;
+  const _FilaEvento(this.e, this.dia);
+  @override
+  Widget build(BuildContext context) {
+    final varios = e.hasta.isAfter(e.desde);
+    final arriba = varios ? 'Día ${dia.difference(e.desde).inDays + 1}' : (e.hora ?? '¿?');
+    final abajo = varios ? 'de ${e.hasta.difference(e.desde).inDays + 1}' : (e.hora != null ? 'empieza' : 'hora');
+    final fechas = varios
+        ? 'Del ${e.desde.day} de ${_meses[e.desde.month - 1]} al ${e.hasta.day} de ${_meses[e.hasta.month - 1]}'
+        : (e.hora != null ? 'A las ${e.hora}' : 'Hora por confirmar');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: panel,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => abrir(context,
+              Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent('${e.lugar} Barcelona')}')),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                width: 64,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(arriba, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: amarillo)),
+                  Text(abajo, style: const TextStyle(fontSize: 12, color: textoSuave)),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(e.nombre, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 3),
+                  Text(e.lugar, style: const TextStyle(fontSize: 14, color: textoSuave)),
+                  const SizedBox(height: 2),
+                  Text(fechas, style: const TextStyle(fontSize: 14, color: textoSuave)),
+                ]),
+              ),
+              const Icon(Icons.chevron_right, color: textoSuave),
+            ]),
+          ),
+        ),
       ),
     );
   }
