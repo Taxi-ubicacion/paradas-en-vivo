@@ -1039,13 +1039,14 @@ class _InicioState extends State<Inicio> {
   int tab = 0;
   @override
   Widget build(BuildContext context) {
+    salaActual = widget.codigo;
     return Scaffold(
       body: IndexedStack(index: tab, children: [
         MapaPage(nombre: widget.nombre, codigo: widget.codigo, salir: widget.salir, verHoy: () => setState(() => tab = 2)),
         AeropuertoPage(nombre: widget.nombre, codigo: widget.codigo),
         const HoyPage(),
         const SitiosPage(),
-        const LicenciasPage(),
+        const BolsaPage(),
       ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
@@ -1057,7 +1058,7 @@ class _InicioState extends State<Inicio> {
           NavigationDestination(icon: Icon(Icons.flight_outlined), selectedIcon: Icon(Icons.flight, color: amarillo), label: 'Aeropuerto'),
           NavigationDestination(icon: Icon(Icons.directions_boat_outlined), selectedIcon: Icon(Icons.directions_boat, color: amarillo), label: 'Hoy'),
           NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront, color: amarillo), label: 'Sitios'),
-          NavigationDestination(icon: Icon(Icons.vpn_key_outlined), selectedIcon: Icon(Icons.vpn_key, color: amarillo), label: 'Licencias'),
+          NavigationDestination(icon: Icon(Icons.work_outline), selectedIcon: Icon(Icons.work, color: amarillo), label: 'Bolsa'),
         ],
       ),
     );
@@ -2514,6 +2515,624 @@ class FichaSitio extends StatelessWidget {
 }
 
 
+// ───────────────────────── Bolsa: Licencias y Trabajo ─────────────────────────
+// Trabajo: anuncios gratis entre taxistas (busco taxista / busco taxi).
+// Firebase: /g/{sala}/trab/{id}. Los anuncios propios se recuerdan en el móvil (mis_trab_ids).
+// Turnos como en la bolsa oficial del AMB: Mañana, Tarde, Noche, Indiferente (+ 24 h).
+
+class BolsaPage extends StatefulWidget {
+  const BolsaPage({super.key});
+  @override
+  State<BolsaPage> createState() => _BolsaPageState();
+}
+
+class _BolsaPageState extends State<BolsaPage> {
+  int apartado = 0; // 0 = Licencias, 1 = Trabajo
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF16181D),
+      body: SafeArea(
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 20, 18, 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Bolsa', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, height: 1.1)),
+              const SizedBox(height: 4),
+              const Text('Anuncios entre taxistas. Sin intermediarios ni comisiones.',
+                  style: TextStyle(color: textoSuave, fontSize: 15, height: 1.4)),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(color: const Color(0xFF1F2229), borderRadius: BorderRadius.circular(12)),
+                child: Row(children: [
+                  for (var i = 0; i < 2; i++)
+                    Expanded(
+                      child: Material(
+                        color: apartado == i ? amarillo : Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(9),
+                          onTap: () => setState(() => apartado = i),
+                          child: SizedBox(
+                            height: 40,
+                            child: Center(
+                              child: Text(i == 0 ? 'Licencias' : 'Trabajo',
+                                  style: TextStyle(
+                                      fontSize: 15, fontWeight: FontWeight.w700, color: apartado == i ? Colors.black : textoSuave)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+            ]),
+          ),
+          Expanded(
+            child: IndexedStack(index: apartado, children: const [
+              LicenciasPage(embebida: true),
+              TrabajoPage(),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+const turnosTrabajo = ['Mañana', 'Tarde', 'Noche', '24 h', 'Indiferente'];
+
+class AnuncioTrabajo {
+  final String id, tipo, turno, zona, hora, vehiculo, dias, condiciones, credencial, nombre, tel;
+  final bool experiencia;
+  final int anios;
+  final DateTime fecha;
+  final bool mio, ejemplo;
+  AnuncioTrabajo({
+    required this.id,
+    required this.tipo,
+    required this.turno,
+    this.zona = '',
+    this.hora = '',
+    this.vehiculo = '',
+    this.dias = '',
+    this.condiciones = '',
+    this.credencial = '',
+    required this.nombre,
+    required this.tel,
+    this.experiencia = false,
+    this.anios = 0,
+    required this.fecha,
+    this.mio = false,
+    this.ejemplo = false,
+  });
+
+  bool get buscoTaxista => tipo == 'taxista';
+
+  factory AnuncioTrabajo.fromJson(String id, Map j, {bool mio = false}) => AnuncioTrabajo(
+        id: id,
+        tipo: '${j['tipo'] ?? 'taxista'}',
+        turno: '${j['turno'] ?? 'Indiferente'}',
+        zona: '${j['zona'] ?? ''}',
+        hora: '${j['hora'] ?? ''}',
+        vehiculo: '${j['vehiculo'] ?? ''}',
+        dias: '${j['dias'] ?? ''}',
+        condiciones: '${j['condiciones'] ?? ''}',
+        credencial: '${j['credencial'] ?? ''}',
+        nombre: '${j['nombre'] ?? ''}',
+        tel: '${j['tel'] ?? ''}',
+        experiencia: j['exp'] == true,
+        anios: (j['anios'] as num?)?.toInt() ?? 0,
+        fecha: DateTime.tryParse('${j['fecha'] ?? ''}') ?? DateTime.now(),
+        mio: mio,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'tipo': tipo, 'turno': turno, 'zona': zona, 'hora': hora, 'vehiculo': vehiculo, 'dias': dias,
+        'condiciones': condiciones, 'credencial': credencial, 'nombre': nombre, 'tel': tel,
+        'exp': experiencia, 'anios': anios, 'fecha': fecha.toIso8601String(),
+      };
+
+  String get titulo {
+    final t = turno == '24 h' ? 'Taxi 24 h' : (turno == 'Indiferente' ? 'Cualquier turno' : 'Turno de ${turno.toLowerCase()}');
+    return zona.isNotEmpty ? '$t · relevo en $zona' : t;
+  }
+
+  String get detalle {
+    if (buscoTaxista) {
+      return [if (vehiculo.isNotEmpty) vehiculo, if (hora.isNotEmpty) 'relevo a las $hora', if (dias.isNotEmpty) dias].join(' · ');
+    }
+    return [
+      experiencia ? (anios > 0 ? '$anios años de experiencia' : 'Con experiencia') : 'Sin experiencia',
+      if (credencial.isNotEmpty) 'credencial $credencial',
+      if (dias.isNotEmpty) dias,
+    ].join(' · ');
+  }
+}
+
+List<AnuncioTrabajo> _ejemplosTrabajo() => [
+      AnuncioTrabajo(
+          id: 'ej1', tipo: 'taxista', turno: 'Noche', zona: 'Sants', hora: '18:00', vehiculo: 'Corolla híbrido', dias: 'L a V',
+          nombre: 'Jordi', tel: '', fecha: DateTime.now().subtract(const Duration(hours: 3)), ejemplo: true),
+      AnuncioTrabajo(
+          id: 'ej2', tipo: 'taxi', turno: 'Mañana', zona: 'Eixample', experiencia: true, anios: 8,
+          nombre: 'Marta', tel: '', fecha: DateTime.now().subtract(const Duration(days: 1)), ejemplo: true),
+    ];
+
+List<AnuncioTrabajo> trabajos = _ejemplosTrabajo();
+
+Future<void> sincronizarTrabajos() async {
+  if (!_hayServidor) return;
+  final r = await http.get(_uriSala('trab')).timeout(const Duration(seconds: 10));
+  if (r.statusCode != 200) return;
+  final j = jsonDecode(r.body);
+  final mios = _misIds('mis_trab_ids');
+  final reales = <AnuncioTrabajo>[];
+  if (j is Map) {
+    for (final e in j.entries) {
+      if (e.value is Map) reales.add(AnuncioTrabajo.fromJson('${e.key}', e.value as Map, mio: mios.contains(e.key)));
+    }
+  }
+  // Los anuncios de más de 60 días se ocultan solos.
+  final limite = DateTime.now().subtract(const Duration(days: 60));
+  reales.removeWhere((a) => a.fecha.isBefore(limite));
+  reales.sort((a, b) => b.fecha.compareTo(a.fecha));
+  trabajos = reales.isEmpty ? _ejemplosTrabajo() : reales;
+}
+
+class TrabajoPage extends StatefulWidget {
+  const TrabajoPage({super.key});
+  @override
+  State<TrabajoPage> createState() => _TrabajoPageState();
+}
+
+class _TrabajoPageState extends State<TrabajoPage> {
+  String tipo = 'todos'; // todos | taxista | taxi
+  String turno = 'todos';
+
+  @override
+  void initState() {
+    super.initState();
+    _recargar();
+  }
+
+  Future<void> _recargar() async {
+    try {
+      await sincronizarTrabajos();
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
+
+  Widget _chip(String t, bool on, VoidCallback f) => Expanded(
+        child: Material(
+          color: on ? amarillo : const Color(0xFF1F2229),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10), side: BorderSide(color: on ? amarillo : const Color(0xFF343843))),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: f,
+            child: SizedBox(
+              height: 40,
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(t, style: TextStyle(color: on ? Colors.black : Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget _fila(List<Widget> c) => Row(children: [
+        for (var i = 0; i < c.length; i++) ...[if (i > 0) const SizedBox(width: 6), c[i]],
+      ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final lista = trabajos.where((a) {
+      if (tipo != 'todos' && a.tipo != tipo) return false;
+      if (turno != 'todos' && a.turno != turno) return false;
+      return true;
+    }).toList();
+    return RefreshIndicator(
+      color: amarillo,
+      onRefresh: _recargar,
+      child: ListView(padding: const EdgeInsets.fromLTRB(18, 4, 18, 24), children: [
+        SizedBox(
+          height: 52,
+          child: FilledButton.icon(
+            onPressed: () async {
+              final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const PublicarTrabajoPage()));
+              if (ok == true) _recargar();
+            },
+            icon: const Icon(Icons.add),
+            label: const Text('Publicar anuncio', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            style: FilledButton.styleFrom(
+                backgroundColor: amarillo, foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+          ),
+        ),
+        const SizedBox(height: 12),
+        _fila([
+          _chip('Todos', tipo == 'todos', () => setState(() => tipo = 'todos')),
+          _chip('Busco taxista', tipo == 'taxista', () => setState(() => tipo = 'taxista')),
+          _chip('Busco taxi', tipo == 'taxi', () => setState(() => tipo = 'taxi')),
+        ]),
+        const SizedBox(height: 6),
+        _fila([
+          _chip('Todos', turno == 'todos', () => setState(() => turno = 'todos')),
+          _chip('Mañana', turno == 'Mañana', () => setState(() => turno = 'Mañana')),
+          _chip('Tarde', turno == 'Tarde', () => setState(() => turno = 'Tarde')),
+          _chip('Noche', turno == 'Noche', () => setState(() => turno = 'Noche')),
+          _chip('24 h', turno == '24 h', () => setState(() => turno = '24 h')),
+        ]),
+        if (lista.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 28),
+            child: Text('Ahora mismo no hay anuncios con estos filtros.',
+                textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 15)),
+          ),
+        for (final a in lista) _TarjetaTrabajo(a, onCambio: _recargar),
+        const SizedBox(height: 16),
+        Center(
+          child: TextButton.icon(
+            onPressed: () => abrir(context,
+                Uri.parse('https://taxi.amb.cat/es/professionals-del-sector/treballar-al-taxi/borsa-de-treball/ofertes-de-treball')),
+            icon: const Icon(Icons.open_in_new, size: 18, color: textoSuave),
+            label: const Text('Ver también la bolsa oficial del AMB', style: TextStyle(color: textoSuave)),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _TarjetaTrabajo extends StatelessWidget {
+  final AnuncioTrabajo a;
+  final VoidCallback onCambio;
+  const _TarjetaTrabajo(this.a, {required this.onCambio});
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Material(
+        color: panel,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () async {
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => FichaTrabajo(a)));
+            onCambio();
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                      color: a.buscoTaxista ? amarillo : const Color(0xFF2C3E66), borderRadius: BorderRadius.circular(6)),
+                  child: Text(a.buscoTaxista ? 'BUSCO TAXISTA' : 'BUSCO TAXI',
+                      style: TextStyle(
+                          fontSize: 11, fontWeight: FontWeight.w800, color: a.buscoTaxista ? Colors.black : const Color(0xFF9FC0FF))),
+                ),
+                const Spacer(),
+                if (a.ejemplo) const _Etiqueta('EJEMPLO'),
+                if (a.mio) const _Etiqueta('TUYO', fondo: amarillo, texto: Colors.black),
+              ]),
+              const SizedBox(height: 8),
+              Text(a.titulo, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              if (a.detalle.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(a.detalle, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Color(0xFFCFD3DC), fontSize: 14)),
+              ],
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                  child: Text('${a.nombre.isEmpty ? 'Taxista' : a.nombre} · ${haceCuanto(a.fecha)}',
+                      style: const TextStyle(color: textoSuave, fontSize: 13)),
+                ),
+                const Text('Ver anuncio ›', style: TextStyle(color: amarillo, fontWeight: FontWeight.w700)),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class FichaTrabajo extends StatelessWidget {
+  final AnuncioTrabajo a;
+  const FichaTrabajo(this.a, {super.key});
+
+  Widget _fila(String k, String v) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFF2F333C)))),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(k, style: const TextStyle(color: textoSuave, fontSize: 15)),
+          const SizedBox(width: 16),
+          Expanded(
+              child: Text(v, textAlign: TextAlign.right, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    void contacto(Uri u) {
+      if (a.ejemplo || a.tel.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Es un anuncio de ejemplo.')));
+        return;
+      }
+      abrir(context, u);
+    }
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF16181D),
+      appBar: AppBar(backgroundColor: const Color(0xFF16181D), title: const Text('Anuncio'), actions: [
+        if (a.ejemplo) const Padding(padding: EdgeInsets.only(right: 16), child: Center(child: _Etiqueta('EJEMPLO'))),
+      ]),
+      body: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 24), children: [
+        Text(a.buscoTaxista ? 'Busco taxista' : 'Busco taxi para trabajar', style: const TextStyle(color: textoSuave, fontSize: 15)),
+        const SizedBox(height: 4),
+        Text(a.titulo, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, height: 1.15)),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16)),
+          child: Column(children: [
+            _fila('Turno', a.turno),
+            if (a.zona.isNotEmpty) _fila('Zona de relevo', a.zona),
+            if (a.hora.isNotEmpty) _fila('Hora de relevo', a.hora),
+            if (a.vehiculo.isNotEmpty) _fila('Vehículo', a.vehiculo),
+            if (a.dias.isNotEmpty) _fila('Días', a.dias),
+            if (!a.buscoTaxista) _fila('Experiencia', a.experiencia ? (a.anios > 0 ? '${a.anios} años' : 'Sí') : 'No'),
+            if (a.credencial.isNotEmpty) _fila('Credencial', a.credencial),
+            if (a.condiciones.isNotEmpty) _fila('Condiciones', a.condiciones),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        Text('${a.nombre.isEmpty ? 'Taxista' : a.nombre} · publicado ${haceCuanto(a.fecha)}',
+            style: const TextStyle(color: textoSuave, fontSize: 14)),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(
+            child: SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: () => contacto(Uri(scheme: 'tel', path: a.tel)),
+                icon: const Icon(Icons.call_outlined),
+                label: const Text('Llamar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                style: FilledButton.styleFrom(
+                    backgroundColor: amarillo, foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: () => contacto(Uri.parse('https://wa.me/34${a.tel.replaceAll(' ', '')}')),
+                icon: const Icon(Icons.chat_outlined),
+                label: const Text('WhatsApp', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1F2229), foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              ),
+            ),
+          ),
+        ]),
+        if (a.mio) ...[
+          const SizedBox(height: 10),
+          TextButton.icon(
+            onPressed: () async {
+              try {
+                await http.delete(_uriSala('trab/${a.id}')).timeout(const Duration(seconds: 10));
+                await _guardarIds('mis_trab_ids', _misIds('mis_trab_ids')..remove(a.id));
+              } catch (_) {}
+              if (context.mounted) Navigator.pop(context);
+            },
+            icon: const Icon(Icons.delete_outline, color: Color(0xFFFF8A80)),
+            label: const Text('Borrar mi anuncio', style: TextStyle(color: Color(0xFFFF8A80))),
+          ),
+        ],
+        const SizedBox(height: 10),
+        const Text('Trato directo entre taxistas. El conductor debe tener su permiso de taxista en regla.',
+            style: TextStyle(color: textoSuave, fontSize: 13, height: 1.4)),
+      ]),
+    );
+  }
+}
+
+class PublicarTrabajoPage extends StatefulWidget {
+  const PublicarTrabajoPage({super.key});
+  @override
+  State<PublicarTrabajoPage> createState() => _PublicarTrabajoPageState();
+}
+
+class _PublicarTrabajoPageState extends State<PublicarTrabajoPage> {
+  String tipo = 'taxista';
+  String turno = 'Noche';
+  bool experiencia = true, enviando = false;
+  final zona = TextEditingController(), hora = TextEditingController(), vehiculo = TextEditingController();
+  final dias = TextEditingController(), condiciones = TextEditingController(), anios = TextEditingController();
+  final credencial = TextEditingController(), nombre = TextEditingController(), tel = TextEditingController();
+  String? error;
+
+  Widget _seg(List<String> ops, String actual, void Function(String) f, {List<String>? valores}) => Row(children: [
+        for (var i = 0; i < ops.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: Material(
+              color: (valores?[i] ?? ops[i]) == actual ? amarillo : const Color(0xFF1F2229),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(color: (valores?[i] ?? ops[i]) == actual ? amarillo : const Color(0xFF343843))),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => setState(() => f(valores?[i] ?? ops[i])),
+                child: SizedBox(
+                  height: 44,
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(ops[i],
+                            style: TextStyle(
+                                color: (valores?[i] ?? ops[i]) == actual ? Colors.black : Colors.white,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ]);
+
+  Widget _etiqueta(String t) => Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 6),
+        child: Text(t, style: const TextStyle(color: Color(0xFFB9BFCC), fontSize: 14)),
+      );
+
+  Widget _campo(String etiqueta, TextEditingController c, String pista, {bool numero = false}) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _etiqueta(etiqueta),
+        TextField(
+          controller: c,
+          keyboardType: numero ? TextInputType.number : TextInputType.text,
+          inputFormatters: numero ? [FilteringTextInputFormatter.digitsOnly] : null,
+          decoration: InputDecoration(
+            hintText: pista,
+            filled: true,
+            fillColor: const Color(0xFF1C1E24),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF343843))),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: amarillo)),
+          ),
+        ),
+      ]);
+
+  Future<void> _publicar() async {
+    if (nombre.text.trim().isEmpty || tel.text.trim().length < 9) {
+      setState(() => error = 'Pon tu nombre y un teléfono válido.');
+      return;
+    }
+    if (!_hayServidor) {
+      setState(() => error = 'Sin conexión con el servidor. Inténtalo más tarde.');
+      return;
+    }
+    setState(() => enviando = true);
+    final id = 't${DateTime.now().millisecondsSinceEpoch}';
+    final a = AnuncioTrabajo(
+      id: id,
+      tipo: tipo,
+      turno: turno,
+      zona: zona.text.trim(),
+      hora: tipo == 'taxista' ? hora.text.trim() : '',
+      vehiculo: tipo == 'taxista' ? vehiculo.text.trim() : '',
+      dias: dias.text.trim(),
+      condiciones: condiciones.text.trim(),
+      credencial: tipo == 'taxi' ? credencial.text.trim() : '',
+      nombre: nombre.text.trim(),
+      tel: tel.text.trim(),
+      experiencia: tipo == 'taxi' && experiencia,
+      anios: tipo == 'taxi' && experiencia ? int.tryParse(anios.text) ?? 0 : 0,
+      fecha: DateTime.now(),
+    );
+    try {
+      final r = await http
+          .put(_uriSala('trab/$id'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(a.toJson()))
+          .timeout(const Duration(seconds: 10));
+      if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+      await _guardarIds('mis_trab_ids', _misIds('mis_trab_ids')..add(id));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Anuncio publicado. Ya lo ven tus compañeros.')));
+      Navigator.pop(context, true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        enviando = false;
+        error = 'No se pudo publicar. Revisa la conexión.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final taxista = tipo == 'taxista';
+    return Scaffold(
+      backgroundColor: const Color(0xFF16181D),
+      appBar: AppBar(backgroundColor: const Color(0xFF16181D), title: const Text('Publicar anuncio')),
+      body: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 32), children: [
+        _etiqueta('¿Qué buscas?'),
+        _seg(const ['Busco taxista', 'Busco taxi'], tipo, (v) => tipo = v, valores: const ['taxista', 'taxi']),
+        _etiqueta('Turno'),
+        _seg(const ['Mañana', 'Tarde', 'Noche'], turno, (v) => turno = v),
+        const SizedBox(height: 6),
+        _seg(const ['24 h', 'Indiferente'], turno, (v) => turno = v),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: _campo(taxista ? 'Zona de relevo' : 'Zona preferida', zona, 'Ej.: Sants')),
+          if (taxista) ...[
+            const SizedBox(width: 10),
+            Expanded(child: _campo('Hora de relevo', hora, '18:00')),
+          ],
+        ]),
+        if (taxista)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: _campo('Vehículo', vehiculo, 'Corolla híbrido')),
+            const SizedBox(width: 10),
+            Expanded(child: _campo('Días', dias, 'L a V')),
+          ])
+        else ...[
+          _etiqueta('Experiencia en el taxi'),
+          _seg(const ['Sí', 'No'], experiencia ? 'Sí' : 'No', (v) => experiencia = v == 'Sí'),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (experiencia) ...[
+              Expanded(child: _campo('Años', anios, '8', numero: true)),
+              const SizedBox(width: 10),
+            ],
+            Expanded(child: _campo('Credencial (opcional)', credencial, '74000', numero: true)),
+          ]),
+          _campo('Días disponibles', dias, 'L a V'),
+        ],
+        _campo('Condiciones', condiciones, 'Ej.: a porcentaje, fijo, días de fiesta…'),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: _campo('Tu nombre', nombre, 'Jordi')),
+          const SizedBox(width: 10),
+          Expanded(child: _campo('Teléfono', tel, '6XX XXX XXX', numero: true)),
+        ]),
+        if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: Color(0xFFFF8A80)))),
+        const SizedBox(height: 18),
+        SizedBox(
+          height: 56,
+          child: FilledButton(
+            onPressed: enviando ? null : _publicar,
+            style: FilledButton.styleFrom(
+                backgroundColor: amarillo, foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            child: Text(enviando ? 'Publicando…' : 'Publicar anuncio', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        const Text('Tu teléfono se verá en el anuncio y puedes borrarlo cuando quieras. Los anuncios se ocultan solos a los 60 días.',
+            style: TextStyle(color: textoSuave, fontSize: 13, height: 1.4)),
+      ]),
+    );
+  }
+}
+
 // ───────────────────────── Licencias en venta ─────────────────────────
 // Anuncios entre taxistas, sin intermediarios. En la demo: ejemplos de assets/licencias.json
 // y los anuncios que publiques se guardan solo en este móvil hasta activar el servidor.
@@ -2596,6 +3215,30 @@ String haceCuanto(DateTime t) {
 
 List<Licencia> licencias = [];
 late SharedPreferences _prefsLic;
+String salaActual = '';
+
+Uri _uriSala(String p) => Uri.parse('$firebaseUrl/g/${Uri.encodeComponent(salaActual)}/$p.json');
+bool get _hayServidor => firebaseUrl.isNotEmpty && salaActual.length >= 6;
+Set<String> _misIds(String clave) => (_prefsLic.getStringList(clave) ?? []).toSet();
+Future<void> _guardarIds(String clave, Set<String> ids) => _prefsLic.setStringList(clave, ids.toList());
+
+/// Trae las licencias del servidor (las de toda la sala). Los ejemplos solo salen si no hay ninguna real.
+Future<void> sincronizarLicencias() async {
+  if (!_hayServidor) return;
+  final r = await http.get(_uriSala('lic')).timeout(const Duration(seconds: 10));
+  if (r.statusCode != 200) return;
+  final j = jsonDecode(r.body);
+  final mias = _misIds('mis_lic_ids');
+  final reales = <Licencia>[];
+  if (j is Map) {
+    for (final e in j.entries) {
+      if (e.value is Map) reales.add(Licencia.fromJson({...(e.value as Map), 'id': e.key}, mia: mias.contains(e.key)));
+    }
+  }
+  reales.sort((a, b) => b.fecha.compareTo(a.fecha));
+  final ejemplos = licencias.where((l) => l.ejemplo).toList();
+  licencias = reales.isEmpty ? ejemplos : reales;
+}
 
 Future<void> cargarLicencias({required SharedPreferences prefs0}) async {
   _prefsLic = prefs0;
@@ -2621,7 +3264,8 @@ Future<void> guardarMisLicencias() async {
 }
 
 class LicenciasPage extends StatefulWidget {
-  const LicenciasPage({super.key});
+  final bool embebida;
+  const LicenciasPage({super.key, this.embebida = false});
   @override
   State<LicenciasPage> createState() => _LicenciasPageState();
 }
@@ -2629,6 +3273,19 @@ class LicenciasPage extends StatefulWidget {
 class _LicenciasPageState extends State<LicenciasPage> {
   String? dia; // null = todos
   String par = 'todos'; // todos | Par | Impar | PMR
+
+  @override
+  void initState() {
+    super.initState();
+    _recargar();
+  }
+
+  Future<void> _recargar() async {
+    try {
+      await sincronizarLicencias();
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
 
   List<Licencia> get lista => licencias.where((l) {
         if (dia != null && l.dia != dia) return false;
@@ -2669,12 +3326,17 @@ class _LicenciasPageState extends State<LicenciasPage> {
     return Scaffold(
       backgroundColor: const Color(0xFF16181D),
       body: SafeArea(
-        child: ListView(padding: const EdgeInsets.fromLTRB(18, 20, 18, 24), children: [
-          const Text('Licencias en venta', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, height: 1.1)),
-          const SizedBox(height: 6),
-          const Text('Anuncios publicados por los propios taxistas. Trato directo entre compañeros, sin intermediarios ni comisiones.',
-              style: TextStyle(color: textoSuave, fontSize: 15, height: 1.4)),
-          const SizedBox(height: 16),
+        child: RefreshIndicator(
+          color: amarillo,
+          onRefresh: _recargar,
+          child: ListView(padding: EdgeInsets.fromLTRB(18, widget.embebida ? 4 : 20, 18, 24), children: [
+          if (!widget.embebida) ...[
+            const Text('Licencias en venta', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, height: 1.1)),
+            const SizedBox(height: 6),
+            const Text('Anuncios publicados por los propios taxistas. Trato directo entre compañeros, sin intermediarios ni comisiones.',
+                style: TextStyle(color: textoSuave, fontSize: 15, height: 1.4)),
+            const SizedBox(height: 16),
+          ],
           SizedBox(
             height: 58,
             child: FilledButton.icon(
@@ -2708,8 +3370,9 @@ class _LicenciasPageState extends State<LicenciasPage> {
               child: Text('Ahora mismo no hay licencias con estos filtros.',
                   textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 15)),
             ),
-          for (final x in l) _TarjetaLicencia(x, onCambio: () => setState(() {})),
+          for (final x in l) _TarjetaLicencia(x, onCambio: _recargar),
         ]),
+        ),
       ),
     );
   }
@@ -2875,6 +3538,11 @@ class FichaLicencia extends StatelessWidget {
             onPressed: () async {
               licencias.removeWhere((x) => x.id == l.id);
               await guardarMisLicencias();
+              if (_hayServidor) {
+                try {
+                  await http.delete(_uriSala('lic/${l.id}')).timeout(const Duration(seconds: 10));
+                } catch (_) {}
+              }
               if (context.mounted) Navigator.pop(context);
             },
             icon: const Icon(Icons.delete_outline, color: Color(0xFFFF8A80)),
@@ -2974,11 +3642,26 @@ class _PublicarLicenciaPageState extends State<PublicarLicenciaPage> {
       mia: true,
       fecha: DateTime.now(),
     );
-    licencias.insert(0, l);
-    await guardarMisLicencias();
+    var compartido = false;
+    if (_hayServidor) {
+      try {
+        final r = await http
+            .put(_uriSala('lic/${l.id}'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(l.toJson()))
+            .timeout(const Duration(seconds: 10));
+        if (r.statusCode == 200) {
+          compartido = true;
+          await _guardarIds('mis_lic_ids', _misIds('mis_lic_ids')..add(l.id));
+          await sincronizarLicencias();
+        }
+      } catch (_) {}
+    }
+    if (!compartido) {
+      licencias.insert(0, l);
+      await guardarMisLicencias();
+    }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Anuncio publicado. En esta versión de prueba solo se ve en tu móvil.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(compartido ? 'Anuncio publicado. Ya lo ven tus compañeros.' : 'Sin conexión: de momento solo se ve en tu móvil.')));
     Navigator.pop(context, true);
   }
 
