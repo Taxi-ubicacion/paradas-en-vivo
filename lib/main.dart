@@ -1041,7 +1041,8 @@ class _InicioState extends State<Inicio> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(index: tab, children: [
-        MapaPage(nombre: widget.nombre, codigo: widget.codigo, salir: widget.salir, verHoy: () => setState(() => tab = 1)),
+        MapaPage(nombre: widget.nombre, codigo: widget.codigo, salir: widget.salir, verHoy: () => setState(() => tab = 2)),
+        AeropuertoPage(nombre: widget.nombre, codigo: widget.codigo),
         const HoyPage(),
         const SitiosPage(),
         const LicenciasPage(),
@@ -1053,10 +1054,668 @@ class _InicioState extends State<Inicio> {
         onDestinationSelected: (i) => setState(() => tab = i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.place_outlined), selectedIcon: Icon(Icons.place, color: amarillo), label: 'Paradas'),
+          NavigationDestination(icon: Icon(Icons.flight_outlined), selectedIcon: Icon(Icons.flight, color: amarillo), label: 'Aeropuerto'),
           NavigationDestination(icon: Icon(Icons.directions_boat_outlined), selectedIcon: Icon(Icons.directions_boat, color: amarillo), label: 'Hoy'),
           NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront, color: amarillo), label: 'Sitios'),
           NavigationDestination(icon: Icon(Icons.vpn_key_outlined), selectedIcon: Icon(Icons.vpn_key, color: amarillo), label: 'Licencias'),
         ],
+      ),
+    );
+  }
+}
+
+// ───────────────────────── Aeropuerto: parrilla T1, T2 y Puente Aéreo ─────────────────────────
+// Firebase (dentro de la sala /g/{codigo}):
+//   aero/{zona}/{ent|sal|pct} = {v, who, at}   → último dato de cada cosa
+//   aeroh/{zona}/{auto}       = {k, v, at}     → historial para calcular la espera
+// T1: 30 filas y T2: 10 filas, cada una con A y B. Se llenan primero todas las A
+// (1A…30A) y luego todas las B (1B…30B); después vuelve a 1A (es circular).
+// Posición: fila si es A, fila + total de filas si es B.
+// Puente Aéreo: se informa por cuadros (25, 50, 75 o 100 %).
+
+class ZonaAero {
+  final String id, nombre;
+  final int filas; // 0 = se informa por cuadros
+  const ZonaAero(this.id, this.nombre, this.filas);
+  int get huecos => filas * 2;
+  bool get porCuadros => filas == 0;
+}
+
+const zonasAero = [
+  ZonaAero('t1', 'Terminal 1', 30),
+  ZonaAero('t2', 'Terminal 2', 10),
+  ZonaAero('pa', 'Puente Aéreo', 0),
+];
+
+class DatoAero {
+  final int v;
+  final String who;
+  final DateTime at;
+  DatoAero(this.v, this.who, this.at);
+  static DatoAero? de(dynamic j) {
+    if (j is! Map || j['v'] is! num || j['at'] is! num) return null;
+    return DatoAero((j['v'] as num).toInt(), (j['who'] ?? '').toString(),
+        DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()));
+  }
+}
+
+class HistAero {
+  final String k;
+  final int v;
+  final DateTime at;
+  HistAero(this.k, this.v, this.at);
+}
+
+class EstadoZona {
+  DatoAero? ent, sal, pct;
+  List<HistAero> hist = [];
+}
+
+int posicionFila(int fila, bool b, int filas) => b ? filas + fila : fila;
+String nombrePosicion(int p, int filas) => p > filas ? 'fila ${p - filas} B' : 'fila $p A';
+int huecosOcupados(int sal, int ent, int huecos) => ((ent - sal) % huecos + huecos) % huecos + 1;
+
+String _dur(int m) {
+  if (m < 60) return '${m < 5 ? 5 : (m / 5).round() * 5} min';
+  final r = (m / 10).round() * 10;
+  final h = r ~/ 60, mm = r % 60;
+  return mm == 0 ? '$h h' : '$h h $mm min';
+}
+
+String _minutos(int m) => (m < 60 ? 'unos ' : (m < 115 ? 'aprox. ' : 'unas ')) + _dur(m);
+
+String _haceMin(DateTime t) {
+  final m = DateTime.now().difference(t).inMinutes;
+  if (m < 1) return 'ahora';
+  if (m < 60) return 'hace $m min';
+  final h = m ~/ 60;
+  return h == 1 ? 'hace 1 h' : 'hace $h h';
+}
+
+/// Minutos de espera estimados, o null si hay pocos datos.
+int? esperaFilas(ZonaAero z, EstadoZona e) {
+  if (e.ent == null || e.sal == null) return null;
+  final limite = DateTime.now().subtract(const Duration(hours: 2));
+  final s = e.hist.where((h) => h.k == 'sal' && h.at.isAfter(limite)).toList()..sort((a, b) => a.at.compareTo(b.at));
+  if (s.length < 2) return null;
+  final min = s.last.at.difference(s.first.at).inMinutes;
+  if (min < 10) return null;
+  final avance = ((s.last.v - s.first.v) % z.huecos + z.huecos) % z.huecos;
+  if (avance == 0) return null;
+  final ritmo = avance / min; // huecos por minuto
+  return (huecosOcupados(e.sal!.v, e.ent!.v, z.huecos) / ritmo).round();
+}
+
+int? esperaCuadros(EstadoZona e) {
+  if (e.pct == null) return null;
+  final limite = DateTime.now().subtract(const Duration(hours: 2));
+  final p = e.hist.where((h) => h.k == 'pct' && h.at.isAfter(limite)).toList()..sort((a, b) => a.at.compareTo(b.at));
+  if (p.length < 2) return null;
+  var baja = 0;
+  for (var i = 1; i < p.length; i++) {
+    if (p[i].v < p[i - 1].v) baja += p[i - 1].v - p[i].v;
+  }
+  final min = p.last.at.difference(p.first.at).inMinutes;
+  if (baja == 0 || min < 10) return null;
+  return (e.pct!.v / (baja / min)).round();
+}
+
+class ServidorAero {
+  final String codigo;
+  ServidorAero(this.codigo);
+  bool get demo => firebaseUrl.isEmpty;
+  Uri _u(String p, [String q = '']) => Uri.parse('$firebaseUrl/g/${Uri.encodeComponent(codigo)}/$p.json$q');
+
+  Future<Map<String, EstadoZona>> leer() async {
+    if (demo) return _ejemplo();
+    final out = {for (final z in zonasAero) z.id: EstadoZona()};
+    final r = await http.get(_u('aero')).timeout(const Duration(seconds: 10));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+    final j = jsonDecode(r.body);
+    if (j is Map) {
+      for (final z in zonasAero) {
+        final m = j[z.id];
+        if (m is Map) {
+          out[z.id]!
+            ..ent = DatoAero.de(m['ent'])
+            ..sal = DatoAero.de(m['sal'])
+            ..pct = DatoAero.de(m['pct']);
+        }
+      }
+    }
+    final desde = DateTime.now().subtract(const Duration(hours: 3)).millisecondsSinceEpoch;
+    for (final z in zonasAero) {
+      try {
+        final h = await http.get(_u('aeroh/${z.id}', '?orderBy=%22at%22&startAt=$desde')).timeout(const Duration(seconds: 10));
+        final hj = jsonDecode(h.body);
+        if (hj is Map) {
+          for (final v in hj.values) {
+            if (v is Map && v['k'] is String && v['v'] is num && v['at'] is num) {
+              out[z.id]!.hist.add(HistAero(v['k'], (v['v'] as num).toInt(), DateTime.fromMillisecondsSinceEpoch((v['at'] as num).toInt())));
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  Future<void> enviar(String zona, Map<String, int> valores, String quien) async {
+    if (demo) return;
+    for (final e in valores.entries) {
+      final a = await http
+          .put(_u('aero/$zona/${e.key}'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({'v': e.value, 'who': quien, 'at': {'.sv': 'timestamp'}}))
+          .timeout(const Duration(seconds: 10));
+      if (a.statusCode != 200) throw Exception('HTTP ${a.statusCode}');
+      await http
+          .post(_u('aeroh/$zona'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({'k': e.key, 'v': e.value, 'at': {'.sv': 'timestamp'}}))
+          .timeout(const Duration(seconds: 10));
+    }
+  }
+
+  Map<String, EstadoZona> _ejemplo() {
+    final ahora = DateTime.now();
+    DatoAero d(int v, int min) => DatoAero(v, 'Ejemplo', ahora.subtract(Duration(minutes: min)));
+    return {
+      't1': EstadoZona()
+        ..ent = d(posicionFila(12, true, 30), 4)
+        ..sal = d(posicionFila(20, false, 30), 4),
+      't2': EstadoZona()
+        ..ent = d(posicionFila(6, false, 10), 11)
+        ..sal = d(posicionFila(3, false, 10), 11),
+      'pa': EstadoZona()..pct = d(75, 6),
+    };
+  }
+}
+
+const _azulAvion = Color(0xFF5FB3FF);
+const _naranja = Color(0xFFFF9F43);
+const _verde = Color(0xFF4CD08A);
+const _rojo = Color(0xFFFF6B6B);
+
+Color _colorNivel(double p) => p < 0.4 ? _verde : (p < 0.7 ? amarillo : _rojo);
+
+class AeropuertoPage extends StatefulWidget {
+  final String nombre, codigo;
+  const AeropuertoPage({super.key, required this.nombre, required this.codigo});
+  @override
+  State<AeropuertoPage> createState() => _AeropuertoPageState();
+}
+
+class _AeropuertoPageState extends State<AeropuertoPage> {
+  late final servidor = ServidorAero(widget.codigo);
+  Map<String, EstadoZona> estado = {};
+  bool cargando = true, error = false;
+  Timer? reloj;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargar();
+    reloj = Timer.periodic(const Duration(seconds: 45), (_) => _cargar());
+  }
+
+  @override
+  void dispose() {
+    reloj?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _cargar() async {
+    try {
+      final e = await servidor.leer();
+      if (!mounted) return;
+      setState(() {
+        estado = e;
+        cargando = false;
+        error = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        cargando = false;
+        error = true;
+      });
+    }
+  }
+
+  Future<void> _informar() async {
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: panel,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => InformarAero(servidor: servidor, nombre: widget.nombre, estado: estado),
+    );
+    if (ok == true) {
+      await _cargar();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Gracias, informado')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF16181D),
+      body: SafeArea(
+        child: RefreshIndicator(
+          color: amarillo,
+          onRefresh: _cargar,
+          child: ListView(padding: const EdgeInsets.fromLTRB(18, 24, 18, 24), children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Expanded(
+                child: FittedBox(
+                  alignment: Alignment.centerLeft,
+                  fit: BoxFit.scaleDown,
+                  child: Text('Aeropuerto', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, height: 1.1)),
+                ),
+              ),
+              if (servidor.demo)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('Datos de ejemplo', style: TextStyle(color: textoSuave, fontSize: 13, fontWeight: FontWeight.w600)),
+                ),
+            ]),
+            const SizedBox(height: 4),
+            Text(error ? 'Sin conexión · desliza hacia abajo para reintentar' : 'Cómo está la parrilla ahora',
+                style: const TextStyle(fontSize: 15, color: textoSuave)),
+            const SizedBox(height: 16),
+            Material(
+              color: amarillo,
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: _informar,
+                child: const SizedBox(
+                  height: 52,
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(Icons.add, color: Colors.black),
+                    SizedBox(width: 8),
+                    Text('Estoy en la parrilla · informar', style: TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.w800)),
+                  ]),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (cargando)
+              const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: amarillo)))
+            else
+              for (final z in zonasAero) _TarjetaZona(z, estado[z.id] ?? EstadoZona()),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _TarjetaZona extends StatelessWidget {
+  final ZonaAero z;
+  final EstadoZona e;
+  const _TarjetaZona(this.z, this.e);
+
+  @override
+  Widget build(BuildContext context) {
+    DateTime? ultimo;
+    for (final d in [e.ent, e.sal, e.pct]) {
+      if (d != null && (ultimo == null || d.at.isAfter(ultimo))) ultimo = d.at;
+    }
+    final viejo = ultimo != null && DateTime.now().difference(ultimo).inMinutes > 90;
+
+    String grande = '--';
+    Color color = gris;
+    String linea1 = 'Sin datos todavía';
+    String linea2 = 'Sé el primero en informar';
+    Widget barra;
+    int? espera;
+    String esperaTexto;
+
+    if (z.porCuadros) {
+      final p = e.pct?.v;
+      if (p != null) {
+        grande = '$p%';
+        color = viejo ? gris : _naranja;
+        linea1 = 'llena · ${p ~/ 25} de 4 cuadros';
+        linea2 = 'informado por los compañeros';
+      }
+      barra = Row(children: [
+        for (var k = 0; k < 4; k++) ...[
+          if (k > 0) const SizedBox(width: 6),
+          Expanded(
+            child: Container(
+              height: 24,
+              decoration: BoxDecoration(
+                color: p != null && (k + 1) * 25 <= p ? color : const Color(0xFF343843),
+                borderRadius: BorderRadius.circular(7),
+              ),
+            ),
+          ),
+        ],
+      ]);
+      espera = esperaCuadros(e);
+      esperaTexto = espera == null
+          ? 'Pocos datos, informa tú'
+          : 'entre ${_dur((espera * 0.75).round())} y ${_dur((espera * 1.25).round())}';
+    } else {
+      double frac = 0;
+      if (e.ent != null && e.sal != null) {
+        final oc = huecosOcupados(e.sal!.v, e.ent!.v, z.huecos);
+        frac = oc / z.huecos;
+        grande = '${(frac * 100).round()}%';
+        color = viejo ? gris : _colorNivel(frac);
+        final filas = oc / 2;
+        linea1 = 'llena · ${filas == filas.roundToDouble() ? filas.toInt() : filas.toString().replaceAll('.', ',')} de ${z.filas} filas';
+      }
+      if (e.ent != null || e.sal != null) {
+        linea2 = [
+          if (e.ent != null) 'entra ${nombrePosicion(e.ent!.v, z.filas)}',
+          if (e.sal != null) 'sale ${nombrePosicion(e.sal!.v, z.filas)}',
+        ].join(' · ');
+        if (e.ent == null || e.sal == null) linea1 = 'Falta un dato para el %';
+      }
+      barra = ClipRRect(
+        borderRadius: BorderRadius.circular(99),
+        child: Container(
+          height: 10,
+          color: const Color(0xFF343843),
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(widthFactor: frac.clamp(0.0, 1.0), child: Container(color: color)),
+        ),
+      );
+      espera = esperaFilas(z, e);
+      esperaTexto = espera == null ? 'Pocos datos, informa tú' : _minutos(espera);
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.flight, color: _azulAvion, size: 20),
+          const SizedBox(width: 10),
+          Expanded(child: Text(z.nombre, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+          if (ultimo != null)
+            Text(viejo ? 'dato antiguo · ${_haceMin(ultimo)}' : _haceMin(ultimo),
+                style: const TextStyle(fontSize: 12, color: textoSuave)),
+        ]),
+        const SizedBox(height: 10),
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          SizedBox(
+            width: 96,
+            child: FittedBox(
+              alignment: Alignment.centerLeft,
+              fit: BoxFit.scaleDown,
+              child: Text(grande, style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, height: 1, color: color)),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(linea1, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600)),
+              Text(linea2, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: textoSuave)),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        barra,
+        const SizedBox(height: 10),
+        Row(children: [
+          const Icon(Icons.schedule, color: textoSuave, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                if (espera != null) const TextSpan(text: 'Si entras ahora: '),
+                TextSpan(text: esperaTexto, style: TextStyle(fontWeight: espera != null ? FontWeight.w700 : FontWeight.w400)),
+              ]),
+              style: TextStyle(fontSize: 14, color: espera != null ? Colors.white : textoSuave),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ]),
+      ]),
+    );
+  }
+}
+
+class InformarAero extends StatefulWidget {
+  final ServidorAero servidor;
+  final String nombre;
+  final Map<String, EstadoZona> estado;
+  const InformarAero({super.key, required this.servidor, required this.nombre, required this.estado});
+  @override
+  State<InformarAero> createState() => _InformarAeroState();
+}
+
+class _InformarAeroState extends State<InformarAero> {
+  int zona = 0;
+  int? entFila, salFila, pct;
+  bool entB = false, salB = false, enviando = false;
+
+  ZonaAero get z => zonasAero[zona];
+
+  void _cambiarZona(int i) => setState(() {
+        zona = i;
+        entFila = salFila = pct = null;
+        entB = salB = false;
+      });
+
+  /// Al tocar − o + por primera vez, empieza en el último dato conocido.
+  (int, bool) _inicio(DatoAero? d) {
+    if (d == null) return (1, false);
+    final b = d.v > z.filas;
+    return (b ? d.v - z.filas : d.v, b);
+  }
+
+  void _mover(bool entrada, int paso) => setState(() {
+        int? f = entrada ? entFila : salFila;
+        if (f == null) {
+          final (fi, b) = _inicio(entrada ? widget.estado[z.id]?.ent : widget.estado[z.id]?.sal);
+          f = fi;
+          if (entrada) {
+            entB = b;
+          } else {
+            salB = b;
+          }
+        } else {
+          f = (f - 1 + paso) % z.filas + 1;
+          if (f <= 0) f += z.filas;
+        }
+        if (entrada) {
+          entFila = f;
+        } else {
+          salFila = f;
+        }
+      });
+
+  bool get listo => z.porCuadros ? pct != null : (entFila != null || salFila != null);
+
+  Future<void> _enviar() async {
+    setState(() => enviando = true);
+    final v = <String, int>{
+      if (z.porCuadros && pct != null) 'pct': pct!,
+      if (!z.porCuadros && entFila != null) 'ent': posicionFila(entFila!, entB, z.filas),
+      if (!z.porCuadros && salFila != null) 'sal': posicionFila(salFila!, salB, z.filas),
+    };
+    try {
+      await widget.servidor.enviar(z.id, v, widget.nombre);
+      if (mounted) Navigator.pop(context, true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => enviando = false);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo enviar. Revisa la conexión.')));
+    }
+  }
+
+  Widget _seg(List<String> textos, int? elegido, void Function(int) tocar) => Row(children: [
+        for (var i = 0; i < textos.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: Material(
+              color: elegido == i ? amarillo : Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: elegido == i ? amarillo : const Color(0xFF343843)),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => tocar(i),
+                child: SizedBox(
+                  height: 42,
+                  child: Center(
+                    child: Text(textos[i],
+                        style: TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w700, color: elegido == i ? Colors.black : textoSuave)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ]);
+
+  Widget _botonPM(String t, VoidCallback f) => Material(
+        color: const Color(0xFF2B2F38),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: f,
+          child: SizedBox(width: 46, height: 46, child: Center(child: Text(t, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)))),
+        ),
+      );
+
+  Widget _campo(String titulo, String ayuda, bool entrada) {
+    final f = entrada ? entFila : salFila;
+    final b = entrada ? entB : salB;
+    return Column(children: [
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(color: const Color(0xFF16181D), borderRadius: BorderRadius.circular(14)),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(titulo, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              Text(ayuda, style: const TextStyle(fontSize: 12, color: textoSuave)),
+            ]),
+          ),
+          _botonPM('−', () => _mover(entrada, -1)),
+          SizedBox(
+            width: 56,
+            child: Text(f == null ? '—' : '$f',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: amarillo)),
+          ),
+          _botonPM('+', () => _mover(entrada, 1)),
+        ]),
+      ),
+      const SizedBox(height: 6),
+      _seg(['A', 'B'], f == null ? null : (b ? 1 : 0), (i) {
+        if (f == null) _mover(entrada, 0);
+        setState(() {
+          if (entrada) {
+            entB = i == 1;
+          } else {
+            salB = i == 1;
+          }
+        });
+      }),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, 10, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Center(
+              child: Container(
+                width: 44,
+                height: 5,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(color: const Color(0xFF4A4F5C), borderRadius: BorderRadius.circular(3)),
+              ),
+            ),
+            const Text('Informar la parrilla', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text(z.porCuadros ? '¿Cómo de llena está ahora?' : 'Pon lo que sepas. Con uno de los dos ya ayuda.',
+                style: const TextStyle(fontSize: 15, color: textoSuave)),
+            const SizedBox(height: 12),
+            _seg(const ['T1', 'T2', 'Puente Aéreo'], zona, _cambiarZona),
+            const SizedBox(height: 14),
+            if (z.porCuadros)
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 1.8,
+                children: [
+                  for (final p in const [25, 50, 75, 100])
+                    Material(
+                      color: pct == p ? amarillo : const Color(0xFF16181D),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: pct == p ? amarillo : const Color(0xFF343843)),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => setState(() => pct = p),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Row(mainAxisSize: MainAxisSize.min, children: [
+                            for (var k = 0; k < 4; k++)
+                              Container(
+                                width: 14,
+                                height: 14,
+                                margin: const EdgeInsets.symmetric(horizontal: 2),
+                                decoration: BoxDecoration(
+                                  color: k < p ~/ 25
+                                      ? (pct == p ? Colors.black : _naranja)
+                                      : (pct == p ? Colors.black26 : const Color(0xFF343843)),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                          ]),
+                          const SizedBox(height: 8),
+                          Text('$p%',
+                              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: pct == p ? Colors.black : Colors.white)),
+                        ]),
+                      ),
+                    ),
+                ],
+              )
+            else ...[
+              _campo('Entro en la fila', 'donde te pones tú', true),
+              const SizedBox(height: 12),
+              _campo('Sale la fila', 'la que sale a la terminal', false),
+            ],
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: amarillo,
+                  foregroundColor: Colors.black,
+                  disabledBackgroundColor: const Color(0xFF343843),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
+                onPressed: listo && !enviando ? _enviar : null,
+                child: Text(enviando ? 'Enviando…' : 'Enviar', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ]),
+        ),
       ),
     );
   }
